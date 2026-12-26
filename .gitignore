@@ -216,3 +216,14 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# FactoryPulse local runtime and generated model artifacts
+factorypulse.db
+factorypulse.db-wal
+factorypulse.db-shm
+*.db-wal
+*.db-shm
+artifacts/
+.cache/
+data/raw/*
+!data/raw/.gitkeep

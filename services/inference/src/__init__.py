@@ -1,0 +1,1 @@
+"""FactoryPulse service compatibility package."""

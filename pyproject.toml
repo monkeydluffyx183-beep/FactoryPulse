@@ -1,0 +1,54 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "factorypulse"
+version = "1.0.0"
+description = "Industrial equipment intelligence and predictive maintenance platform"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [{name = "FactoryPulse contributors"}]
+dependencies = [
+  "fastapi>=0.110,<1",
+  "uvicorn>=0.27,<1",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.4"]
+postgres = ["psycopg2-binary>=2.9"]
+mqtt = ["paho-mqtt>=1.6"]
+redis = ["redis>=5"]
+ml = ["numpy>=1.26", "pandas>=2.1", "scikit-learn>=1.4", "pyarrow>=12"]
+console = ["streamlit>=1.31", "plotly>=5.18"]
+all = [
+  "psycopg2-binary>=2.9", "paho-mqtt>=1.6", "redis>=5",
+  "numpy>=1.26", "pandas>=2.1", "scikit-learn>=1.4", "pyarrow>=12",
+  "streamlit>=1.31", "plotly>=5.18",
+]
+
+[project.scripts]
+factorypulse = "factorypulse.cli:main"
+factorypulse-demo = "factorypulse.demo_cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["factorypulse*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501", "B008"]
+
+[tool.ruff.lint.per-file-ignores]
+"scripts/*.py" = ["E402"]
+"tests/api/*.py" = ["E402"]

@@ -1,53 +1,56 @@
-.PHONY: up down seed test-unit test-integration test-api test lint demo clean infra
+PYTHON ?= python3
+COMPOSE ?= docker compose
 
-# Start infrastructure only
-infra:
-	docker compose up -d timescaledb redis qdrant mosquitto mlflow
-	@echo "Waiting for services..."
-	@sleep 10
-	@echo "Infrastructure ready."
+.PHONY: install demo web api up infra down seed train test test-unit test-api lint fmt clean clean-volume
 
-# Start all services
+install:
+	$(PYTHON) -m pip install -e '.[dev,postgres,mqtt]'
+
+# Zero-configuration, in-process demo (no Docker required).
+demo:
+	$(PYTHON) scripts/run_demo.py
+
+# Live local console and JSON API on 0.0.0.0:8000.
+web:
+	$(PYTHON) -m factorypulse.web --host 0.0.0.0 --port 8000
+
+# Full FastAPI/OpenAPI service; use instead of `make web` on this port.
+api:
+	$(PYTHON) -m uvicorn factorypulse.api:app --host 0.0.0.0 --port 8000
+
 up:
-	docker compose up -d --build
-	@echo "All services starting..."
+	$(COMPOSE) up -d --build
+
+infra:
+	$(COMPOSE) up -d timescaledb redis mosquitto qdrant mlflow
 
 down:
-	docker compose down
+	$(COMPOSE) down
 
-# Seed database with demo data
 seed:
-	python scripts/seed_db.py
+	$(PYTHON) scripts/seed_db.py --train
 
-# Run test pyramid
+train:
+	$(PYTHON) scripts/train.py --seed-demo
+
+test:
+	$(PYTHON) -m pytest
+
 test-unit:
-	cd ml && python -m pytest ../tests/unit/ -v
-
-test-integration:
-	python -m pytest tests/integration/ -v
+	$(PYTHON) -m pytest tests/unit
 
 test-api:
-	python -m pytest tests/api/ -v
+	$(PYTHON) -m pytest tests/api
 
-test: test-unit test-integration test-api
-
-# Lint
 lint:
-	ruff check ml/ services/ tests/
-	mypy ml/src/ --ignore-missing-imports
+	$(PYTHON) -m ruff check factorypulse services ml scripts tests
 
-# Full demo: infra + seed + services
-demo: infra seed up
-	@echo ""
-	@echo "=== FactoryPulse Demo Ready ==="
-	@echo "Console:  http://localhost:8501"
-	@echo "MLflow:   http://localhost:5000"
-	@echo "API Docs: http://localhost:8001/docs"
-	@echo "Qdrant:   http://localhost:6333/dashboard"
-	@echo "==============================="
+fmt:
+	$(PYTHON) -m ruff format factorypulse services ml scripts tests
 
-# Cleanup everything
 clean:
-	docker compose down -v
-	rm -rf data/processed/*
-	find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
+	rm -f factorypulse.db factorypulse.db-wal factorypulse.db-shm
+	find . -type d -name __pycache__ -prune -exec rm -rf {} +
+
+clean-volume:
+	$(COMPOSE) down -v

@@ -1,0 +1,5 @@
+# Optional agentic / experiment integrations; not needed for the default demo.
+langgraph>=0.2
+langchain-core>=0.3
+qdrant-client>=1.7
+mlflow>=2.10

@@ -1,3 +1,2 @@
-paho-mqtt==1.6.1
-pandas==2.2.0
-numpy==1.26.4
+# The simulator core uses the standard library; MQTT is optional.
+paho-mqtt>=1.6

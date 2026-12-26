@@ -1,0 +1,28 @@
+# Override the demo SQLite volume with the TimescaleDB service:
+#   docker compose -f docker-compose.yml -f docker-compose.postgres.yml up -d --build
+name: factorypulse
+
+x-postgres-application: &postgres-application
+  environment:
+    DATABASE_URL: postgresql://${DB_USER:-factorypulse}:${DB_PASS:-fp_dev_2024}@timescaledb:5432/${DB_NAME:-factorypulse}
+
+services:
+  ingestion:
+    <<: *postgres-application
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+  inference:
+    <<: *postgres-application
+    depends_on:
+      ingestion:
+        condition: service_started
+  copilot:
+    <<: *postgres-application
+  alerting:
+    <<: *postgres-application
+  console:
+    <<: *postgres-application
+    depends_on:
+      inference:
+        condition: service_started
