@@ -1,0 +1,1 @@
+"""Inference alerting adapters."""

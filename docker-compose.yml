@@ -1,4 +1,29 @@
-version: "3.9"
+name: factorypulse
+
+x-application: &application
+  build:
+    context: .
+    dockerfile: Dockerfile
+  environment: &application-environment
+    SQLITE_PATH: /data/factorypulse.db
+    DEMO_MODE: "true"
+    DB_HOST: timescaledb
+    DB_PORT: "5432"
+    DB_NAME: ${DB_NAME:-factorypulse}
+    DB_USER: ${DB_USER:-factorypulse}
+    DB_PASS: ${DB_PASS:-fp_dev_2024}
+    REDIS_URL: redis://redis:6379/0
+    MQTT_BROKER: mosquitto
+    MQTT_PORT: "1883"
+    MQTT_TOPIC: factorypulse/telemetry
+    QDRANT_URL: http://qdrant:6333
+    QDRANT_COLLECTION: ${QDRANT_COLLECTION:-maintenance_docs}
+    RAG_BACKEND: ${RAG_BACKEND:-local}
+    MQTT_ENABLED: ${MQTT_ENABLED:-false}
+    MLFLOW_TRACKING_URI: http://mlflow:5000
+    MODEL_PATH: /data/models/ensemble.json
+  volumes: &application-volumes
+    - factorypulse_data:/data
 
 services:
   timescaledb:
@@ -11,24 +36,34 @@ services:
       - "5432:5432"
     volumes:
       - tsdb_data:/var/lib/postgresql/data
-      - ./scripts/init_db.sql:/docker-entrypoint-initdb.d/01_init.sql
+      - ./db/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-factorypulse}"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 10
 
   redis:
     image: redis:7-alpine
+    command: redis-server --appendonly yes
     ports:
       - "6379:6379"
-    command: redis-server --appendonly yes
     volumes:
       - redis_data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
-      retries: 3
+      timeout: 3s
+      retries: 5
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    ports:
+      - "1883:1883"
+      - "9001:9001"
+    volumes:
+      - ./config/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosquitto_data:/mosquitto/data
 
   qdrant:
     image: qdrant/qdrant:latest
@@ -38,32 +73,75 @@ services:
     volumes:
       - qdrant_data:/qdrant/storage
 
-  mosquitto:
-    image: eclipse-mosquitto:2
-    ports:
-      - "1883:1883"
-      - "9001:9001"
-    volumes:
-      - ./config/mosquitto.conf:/mosquitto/config/mosquitto.conf
-
   mlflow:
     image: ghcr.io/mlflow/mlflow:latest
+    command: mlflow server --host 0.0.0.0 --port 5000 --backend-store-uri sqlite:////mlflow/mlflow.db --default-artifact-root /mlflow/artifacts
     ports:
       - "5000:5000"
-    command: >
-      mlflow server
-      --host 0.0.0.0
-      --port 5000
-      --backend-store-uri sqlite:///mlflow/mlflow.db
-      --default-artifact-root /mlflow/artifacts
     volumes:
       - mlflow_data:/mlflow
+
+  prometheus:
+    image: prom/prometheus:latest
+    command: --config.file=/etc/prometheus/prometheus.yml
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./config/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    profiles: ["observability"]
+
+  ingestion:
+    <<: *application
+    command: uvicorn factorypulse.ingestion_service:app --host 0.0.0.0 --port 8000
+    ports:
+      - "8000:8000"
     depends_on:
-      timescaledb:
-        condition: service_healthy
+      - mosquitto
+
+  inference:
+    <<: *application
+    command: uvicorn factorypulse.inference_service:app --host 0.0.0.0 --port 8001
+    ports:
+      - "8001:8001"
+    depends_on:
+      - ingestion
+
+  copilot:
+    <<: *application
+    command: uvicorn factorypulse.copilot_service:app --host 0.0.0.0 --port 8002
+    ports:
+      - "8002:8002"
+    depends_on:
+      - inference
+
+  alerting:
+    <<: *application
+    command: uvicorn factorypulse.alerting_service:app --host 0.0.0.0 --port 8003
+    ports:
+      - "8003:8003"
+    depends_on:
+      - inference
+
+  simulator:
+    <<: *application
+    command: python -m factorypulse.simulator --transport http --url http://ingestion:8000/api/v1/telemetry --rate 2 --periods 8
+    depends_on:
+      - ingestion
+
+  console:
+    <<: *application
+    command: python -m factorypulse.web --host 0.0.0.0 --port 8501
+    ports:
+      - "8501:8501"
+    depends_on:
+      - inference
 
 volumes:
+  factorypulse_data:
   tsdb_data:
   redis_data:
+  mosquitto_data:
   qdrant_data:
   mlflow_data:
+  prometheus_data:

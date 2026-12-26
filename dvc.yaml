@@ -1,0 +1,35 @@
+stages:
+  load_and_canonicalize:
+    cmd: PYTHONPATH=ml/src:. python -m factorypulse_ml.data.loaders data/raw data/interim
+    deps:
+      - ml/src/factorypulse_ml/data/loaders.py
+      - factorypulse/features.py
+      - factorypulse/domain.py
+    outs:
+      - data/interim/cmapss_canonical.jsonl
+  split:
+    cmd: PYTHONPATH=ml/src:. python -m factorypulse_ml.data.splits data/interim data/processed
+    deps:
+      - data/interim/cmapss_canonical.jsonl
+      - ml/src/factorypulse_ml/data/splits.py
+      - factorypulse/features.py
+    params:
+      - data.train_ratio
+      - data.val_ratio
+    outs:
+      - data/processed/
+  featurize:
+    cmd: PYTHONPATH=ml/src:. python -m factorypulse_ml.features.pipeline data/processed data/featured
+    deps:
+      - data/processed/
+      - ml/src/factorypulse_ml/features/
+      - factorypulse/features.py
+    outs:
+      - data/featured/
+  train_demo:
+    cmd: python scripts/train.py --seed-demo --model artifacts/models/ensemble.json
+    deps:
+      - scripts/train.py
+      - factorypulse/
+    outs:
+      - artifacts/models/ensemble.json

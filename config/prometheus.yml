@@ -1,0 +1,11 @@
+global:
+  scrape_interval: 15s
+scrape_configs:
+  - job_name: factorypulse
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - ingestion:8000
+          - inference:8001
+          - copilot:8002
+          - alerting:8003

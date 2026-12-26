@@ -1,4 +1,4 @@
-# ADR-002: Shadow Deployment for Model Evaluation
+# ADR-002: Shadow deployment for model evaluation
 
 ## Status
 
@@ -6,17 +6,17 @@ Accepted
 
 ## Context
 
-Promoting a new model to production carries risk.
+Promoting a new model can change alerts and maintenance recommendations.
 
 ## Decision
 
-* **Production model** drives all decisions and alerts.
-* **Staging model** scores every request alongside production.
-* **Staging predictions** are logged but NEVER acted upon.
-* **Disagreement rate** tracked; high disagreement triggers investigation.
-* **Promotion** only after shadow period proves equivalent or better.
+Production predictions drive alerts. Staging predictions may be supplied to
+`/api/v1/shadow/compare`, which records score differences and agreement without
+calling the production alert engine. Promotion requires a labelled evaluation
+and an explicit operational decision.
 
 ## Consequences
 
-* Double compute cost during shadow period (acceptable for safety-critical).
-* Requires careful bookkeeping: shadow predictions must never leak into alerts.
+- Shadow output cannot accidentally trigger a work order or alert.
+- Teams need to persist and review comparison results during a shadow period.
+- The comparison endpoint is intentionally separate from model promotion.

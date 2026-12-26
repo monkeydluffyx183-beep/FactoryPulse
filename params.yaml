@@ -1,0 +1,13 @@
+data:
+  train_ratio: 0.7
+  val_ratio: 0.15
+  test_ratio: 0.15
+features:
+  rolling_windows: [5, 10, 20]
+  spectral_window: 50
+training:
+  ridge: 1.0
+  model_version: baseline-1.0.0
+monitoring:
+  psi_threshold: 0.25
+  ks_threshold: 0.2
